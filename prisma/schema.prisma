@@ -1,0 +1,146 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  role      Role
+  department String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  events Event[]
+}
+
+model Venue {
+  id                  String   @id @default(cuid())
+  name                String   @unique
+  capacity            Int
+  isUnderMaintenance  Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  events Event[]
+}
+
+model Event {
+  id                    String                    @id @default(cuid())
+  title                 String
+  description           String?                   // Event description/purpose
+  department            String
+  participantCount      Int
+  venueId               String?
+  venueType             String?                   // Required venue type specified by coordinator (e.g., auditorium, classroom, lab)
+  location              String?                   // Specific location within venue
+  startTime             DateTime
+  endTime               DateTime
+  durationMinutes       Int?                      // Calculated duration
+  status                EventStatus               @default(PENDING_HOD)
+  rejectionReason       String?
+  rejectionLevel        String?                   // HOD, DEAN, or InstitutionalHead
+  createdById           String
+  createdBy             User                      @relation(fields: [createdById], references: [id])
+  venue                 Venue?                    @relation(fields: [venueId], references: [id])
+  approvals             Approval[]
+  resourceRequests      ResourceRequest[]
+  resourceAllocations   ResourceAllocation[]
+  modifications         EventModification[]
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
+}
+
+model ResourceRequest {
+  id            String   @id @default(cuid())
+  eventId       String
+  event         Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  resourceType  String   // "food", "equipment", "facility", "itc_support", "hostel"
+  resourceName  String   // Specific resource name
+  isMandatory   Boolean  @default(false)
+  quantity      Int      @default(1)
+  status        String   @default("PENDING") // PENDING, ALLOCATED, REJECTED, RELEASED
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model ResourceAllocation {
+  id          String   @id @default(cuid())
+  eventId     String
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  resourceId  String
+  resource    Resource @relation(fields: [resourceId], references: [id])
+  quantity    Int
+  status      String   @default("ALLOCATED") // ALLOCATED, RELEASED, FAILED, REALLOCATED
+  allocatedAt DateTime @default(now())
+  releasedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Resource {
+  id                String               @id @default(cuid())
+  name              String               @unique
+  type              String               // "food", "equipment", "facility", "itc_service"
+  description       String?
+  totalCapacity     Int
+  currentlyAllocated Int                 @default(0)
+  isUnderMaintenance Boolean              @default(false)
+  allocations       ResourceAllocation[]
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+}
+
+model EventModification {
+  id            String   @id @default(cuid())
+  eventId       String
+  event         Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  modifiedBy    String   // User ID who made the modification
+  changeDetails String   // JSON string of what was changed
+  status        String   @default("PENDING_HOD") // Re-enters approval workflow
+  reason        String?  // Reason for modification
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Approval {
+  id              String      @id @default(cuid())
+  eventId         String
+  event           Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  role            Role
+  approved        Boolean?
+  reason          String?
+  notesForModification String? // Suggestions for modifications
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  approvedBy      String?     // User ID of approver
+
+  @@unique([eventId, role])
+}
+
+enum Role {
+  EventCoordinator
+  HOD
+  Dean
+  InstitutionalHead
+  AdminITC
+}
+
+enum EventStatus {
+  PENDING_HOD
+  PENDING_DEAN
+  PENDING_HEAD
+  APPROVED
+  REJECTED
+  RUNNING
+  COMPLETED
+  MODIFICATION_PENDING_HOD
+  MODIFICATION_REJECTED
+}
